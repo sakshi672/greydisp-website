@@ -1,0 +1,41 @@
+node_modules/
+.next/
+out/
+.data/
+.data.bak/
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+next-env.d.ts
+.vercel
+npm-debug.log*
+# Cloud Run environment variables (secrets)
+env.yaml
+
+# Local tools and deployment state
+.claude/
+.codex/
+.aws/
+.firebase/
+.gcloud/
+
+# Credentials, private keys, and local secret files
+.envrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+credentials.json
+credentials.*.json
+*service-account*.json
+*serviceAccount*.json
+secrets/
+secrets.*
+*.log
+*.db
+*.sqlite
+*.sqlite3
+*.dump

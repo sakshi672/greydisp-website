@@ -1,0 +1,27 @@
+{
+  "worldclock": [
+    "/screens/world-clock.webp"
+  ],
+  "flipclock": [
+    "/screens/flip-clock.webp"
+  ],
+  "sports": [
+    "/screens/sports.webp"
+  ],
+  "photos": [
+    "/screens/photo.webp"
+  ],
+  "wallpapers": [
+    "/screens/wallpaper-vns.webp",
+    "/screens/wallpaper-konak.webp"
+  ],
+  "message": [
+    "/screens/message.webp"
+  ],
+  "weather": [
+    "/screens/weather.webp"
+  ],
+  "market": [
+    "/screens/market.webp"
+  ]
+}

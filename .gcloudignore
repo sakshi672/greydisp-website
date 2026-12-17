@@ -1,0 +1,16 @@
+node_modules
+.next
+out
+.data
+.data.bak
+.env
+.env.*
+!.env.example
+env.yaml
+*.tsbuildinfo
+.git
+.claude
+.vercel
+design
+firebase-public
+npm-debug.log*

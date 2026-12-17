@@ -1,0 +1,79 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Palette variables (--c-*) are injected by the root layout from src/lib/palettes.ts. */
+
+html {
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+body {
+  background: rgb(var(--c-paper));
+  color: rgb(var(--c-charcoal));
+  transition: background-color 0.6s ease, color 0.6s ease;
+}
+
+::selection { background: rgb(var(--c-walnut)); color: rgb(var(--c-paper)); }
+
+/* Logo mark: full-colour on light palettes, light on dark ones. */
+.gd-mark-on-dark { display: none; }
+[data-palette='midnight'] .gd-mark-on-light { display: none; }
+[data-palette='midnight'] .gd-mark-on-dark { display: inline-block; }
+[data-palette]:not([data-palette='midnight']) .gd-mark-on-light { display: inline-block; }
+[data-palette]:not([data-palette='midnight']) .gd-mark-on-dark { display: none; }
+
+/* Homepage opening: navigation stays hidden until the product has settled. */
+html[data-intro='playing'] [data-site-header] { opacity: 0; pointer-events: none; transform: translateY(-8px); }
+[data-site-header] { transition: opacity 1.2s cubic-bezier(0.22, 1, 0.36, 1), transform 1.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.5s; }
+
+@layer components {
+  .container-gd { @apply mx-auto w-full max-w-7xl px-5 sm:px-8 lg:px-12; }
+  .eyebrow { @apply text-[11px] font-semibold uppercase tracking-[0.28em] text-walnut; }
+  .h-display { @apply font-display text-4xl font-medium leading-[1.04] tracking-[-0.025em] text-charcoal sm:text-5xl lg:text-6xl; }
+  .h-section { @apply font-display text-3xl font-medium leading-[1.08] tracking-[-0.02em] text-charcoal sm:text-4xl lg:text-5xl; }
+  .lead { @apply text-base leading-relaxed text-charcoal/70 sm:text-lg; }
+  /* homepage film: sized to sit beside the product on laptop screens */
+  .film-title { @apply font-display text-[1.85rem] font-medium leading-[1.08] tracking-[-0.02em] text-charcoal sm:text-4xl xl:text-[2.75rem]; }
+  .film-lead { @apply text-base leading-relaxed text-charcoal/70 xl:text-lg; }
+  @media (min-width: 1024px) and (max-height: 820px) {
+    .film-title { font-size: 2.15rem; }
+    .film-lead { font-size: 0.975rem; }
+  }
+
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-medium transition duration-300 ease-gentle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut focus-visible:ring-offset-2 focus-visible:ring-offset-paper disabled:cursor-not-allowed disabled:opacity-40; }
+  .btn-primary { @apply btn bg-charcoal text-paper hover:bg-charcoal/85; }
+  .btn-walnut { @apply btn bg-walnut text-paper hover:bg-walnut-dark; }
+  .btn-ghost { @apply btn bg-transparent text-charcoal ring-1 ring-charcoal/20 hover:ring-charcoal/60; }
+  .btn-sm { @apply px-4 py-2 text-xs; }
+
+  .chip { @apply inline-flex items-center rounded-full px-4 py-2 text-xs font-medium ring-1 ring-stone transition duration-300 ease-gentle hover:ring-charcoal/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut; }
+  .chip-active { @apply bg-charcoal text-paper ring-charcoal; }
+
+  .card { @apply rounded-3xl bg-surface shadow-soft ring-1 ring-stone/60; }
+
+  .field { @apply block w-full rounded-xl border-0 bg-surface px-4 py-3 text-sm text-charcoal ring-1 ring-stone placeholder:text-charcoal/35 focus:outline-none focus:ring-2 focus:ring-walnut; }
+  .label { @apply mb-1.5 block text-xs font-medium text-charcoal/70; }
+
+  .prose-gd h2 { @apply mt-10 font-display text-2xl font-medium tracking-tight text-charcoal first:mt-0; }
+  .prose-gd p { @apply mt-4 leading-relaxed text-charcoal/75; }
+  .prose-gd ul { @apply mt-4 list-disc space-y-2 pl-5 text-charcoal/75; }
+  .prose-gd .placeholder { @apply rounded-md bg-walnut/10 px-1.5 py-0.5 text-walnut; }
+}
+
+@layer utilities {
+  .animate-ping-slow { animation: ping-slow 2.4s cubic-bezier(0, 0, 0.2, 1) infinite; }
+  @keyframes ping-slow { 75%, 100% { transform: scale(1.9); opacity: 0; } }
+  .animate-scroll-cue { animation: scroll-cue 2.2s ease-in-out infinite; }
+  @keyframes scroll-cue { 0% { transform: translateY(-6px); opacity: 0; } 40% { opacity: 1; } 100% { transform: translateY(10px); opacity: 0; } }
+  @keyframes gd-mark { 0% { opacity: 0; transform: translateY(6px) scale(0.92); filter: blur(6px); } 100% { opacity: 1; transform: none; filter: none; } }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .no-scrollbar { scrollbar-width: none; }
+}
