@@ -28,7 +28,16 @@ async function createPostgresDriver(url: string): Promise<Driver> {
     prepare: false, // required for Supabase transaction pooler (port 6543)
     max: Number(process.env.DATABASE_POOL_MAX ?? 5),
     ssl: url.includes('localhost') || url.includes('127.0.0.1') ? false : 'require',
-    types: { bigint: postgres.BigInt },
+    types: {
+      bigint: postgres.BigInt,
+      // JSON passed as an already-stringified string must not be encoded twice.
+      json: {
+        to: 114,
+        from: [114, 3802],
+        serialize: (x: unknown) => (typeof x === 'string' ? x : JSON.stringify(x)),
+        parse: (x: string) => JSON.parse(x),
+      },
+    },
   });
   const wrap = (s: any): Queryable => ({
     async query(text, params = []) {
