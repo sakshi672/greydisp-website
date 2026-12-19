@@ -64,7 +64,7 @@ export function Nav() {
           scrolled || menu ? 'bg-paper/85 shadow-[0_1px_0_rgb(var(--c-charcoal)/0.06)] backdrop-blur-xl' : 'bg-transparent'
         }`}
       >
-        <nav className="container-gd flex h-16 items-center justify-between gap-4 lg:h-[72px]" aria-label="Main">
+        <nav className="container-gd flex h-16 items-center justify-between gap-4 lg:h-[72px] [@media(orientation:landscape)_and_(max-height:500px)]:h-12" aria-label="Main">
           <div className="flex flex-1 items-center">
             <Link href="/" className="rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut" aria-label="GREYDISP home">
               <Logo />

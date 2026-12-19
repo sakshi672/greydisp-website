@@ -33,6 +33,8 @@ const REF_ASPECT = 1.75;
 const REF_TAN = Math.tan(THREE.MathUtils.degToRad(15));
 /** Screen content changes only once the scroll has stayed in the new chapter this long (no flicker at boundaries). */
 const SCREEN_SETTLE_MS = 160;
+/** Slim navigation bar height on short (landscape phone) screens; keep in sync with Nav. */
+const SHORT_NAV = 48;
 
 /** Detail labels for chapter 9, attached to points on the model so they follow it as it turns. */
 export const NOTES: { text: string; pos: [number, number, number]; from: number; to: number; flip?: boolean }[] = [
@@ -44,7 +46,7 @@ export const NOTES: { text: string; pos: [number, number, number]; from: number;
   { text: 'Integrated folding kickstand', pos: [0, -3.2, -DIM.d / 2 - 1.2], from: 0.73, to: 0.88 },
 ];
 
-export function FilmScene({ state, narrow, lite = false, notes }: { state: { current: FilmState }; narrow: boolean; lite?: boolean; notes: { current: (HTMLElement | null)[] } }) {
+export function FilmScene({ state, narrow, lite = false, short = false, notes }: { state: { current: FilmState }; narrow: boolean; lite?: boolean; short?: boolean; notes: { current: (HTMLElement | null)[] } }) {
   const { camera, size } = useThree();
   const device = useRef<THREE.Group>(null);
   const stand = useRef(0);
@@ -87,13 +89,17 @@ export function FilmScene({ state, narrow, lite = false, notes }: { state: { cur
     const tanHalf = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
     const refH = pose.dist * REF_TAN, refW = refH * REF_ASPECT;
     const k = narrow ? 1 - 0.3 * smoothstep(25, 40, pose.dist) : 1;
-    const d = Math.max(refH / tanHalf, (refW * k) / (tanHalf * aspect));
+    // landscape phones: the reference frame fits in the space below the navigation bar
+    const navShare = short ? Math.min(0.3, SHORT_NAV / Math.max(1, size.height)) : 0;
+    const d = Math.max(refH / tanHalf, (refW * k) / (tanHalf * aspect)) / (1 - navShare);
     const halfW = d * tanHalf * aspect;
     // depth range follows the camera distance (keeps depth precision high on phones: no screen flicker)
     const near = Math.max(0.5, d * 0.08);
     if (Math.abs(cam.near - near) > near * 0.02) { cam.near = near; cam.updateProjectionMatrix(); }
-    const ox = narrow ? 0 : -0.38 * halfW * pose.side;
-    const oy = narrow ? -3 - 1.6 * pose.side : 0;
+    // landscape phones keep the product to the right of the text throughout, centred in the space below the nav
+    const side = short ? 1 : pose.side;
+    const ox = narrow ? 0 : -0.38 * halfW * side;
+    const oy = narrow ? -3 - 1.6 * pose.side : short ? d * tanHalf * navShare : 0;
     v.look.set(pose.lx + ox, pose.ly + oy, pose.lz);
     camera.position.set(
       v.look.x + d * Math.sin(pose.az) * Math.cos(pose.el),

@@ -27,6 +27,8 @@ const FEATURE_CHAPTERS: { ch: number; mode: FeatureMode; win: [number, number] }
   { ch: 6, mode: 'wallpapers', win: [0.04, 1] },
 ];
 const MESSAGE = 'A little something, just for you.';
+/** Height of the slim navigation bar on short (landscape phone) screens; keep in sync with Nav. */
+const SHORT_NAV = 48;
 
 /** The six experiences that gather around the product in chapter 2. */
 const RING: { label: string; icon: string }[] = [
@@ -57,6 +59,8 @@ export function Film() {
   const [narrow, setNarrow] = useState(false);
   /** Touch devices (phones and tablets, either orientation): lighter rendering. */
   const [lite, setLite] = useState(false);
+  /** Phones in landscape: very little height, so text sits beside the product (as on a laptop). */
+  const [short, setShort] = useState(false);
 
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -65,11 +69,15 @@ export function Film() {
     if (!film) document.documentElement.removeAttribute('data-intro');
     const mq = window.matchMedia('(max-width: 767px)');
     const coarse = window.matchMedia('(pointer: coarse)');
-    const on = () => { setNarrow(mq.matches); setLite(mq.matches || coarse.matches); };
+    const land = window.matchMedia('(orientation: landscape) and (max-height: 500px)');
+    const on = () => {
+      setShort(land.matches);
+      setNarrow(mq.matches && !land.matches);
+      setLite(mq.matches || coarse.matches || land.matches);
+    };
     on();
-    mq.addEventListener('change', on);
-    coarse.addEventListener('change', on);
-    return () => { mq.removeEventListener('change', on); coarse.removeEventListener('change', on); };
+    [mq, coarse, land].forEach((m) => m.addEventListener('change', on));
+    return () => [mq, coarse, land].forEach((m) => m.removeEventListener('change', on));
   }, []);
 
   if (mode === 'static') return <StaticStory />;
@@ -77,6 +85,7 @@ export function Film() {
     <FilmStage
       narrow={narrow}
       lite={lite}
+      short={short}
       ready={mode === 'film'}
       onFail={() => { document.documentElement.removeAttribute('data-intro'); setMode('static'); }}
     />
@@ -86,7 +95,7 @@ export function Film() {
 /** Film grain for the dark opening (tiny tiled SVG noise). */
 const GRAIN = `url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")`;
 
-function FilmStage({ narrow, lite, ready, onFail }: { narrow: boolean; lite: boolean; ready: boolean; onFail: () => void }) {
+function FilmStage({ narrow, lite, short, ready, onFail }: { narrow: boolean; lite: boolean; short: boolean; ready: boolean; onFail: () => void }) {
   const root = useRef<HTMLElement>(null);
   const state = useRef<FilmState>(newFilmState());
   const [active, setActive] = useState(true);
@@ -230,7 +239,7 @@ function FilmStage({ narrow, lite, ready, onFail }: { narrow: boolean; lite: boo
       // a ring on phones, where the headline is below the product
       const half = s.sw * W * 0.5 * (185 / 160);
       const rx = Math.min(W * 0.38, half + 40);
-      const ry = Math.min(H * 0.36, half * 0.68 + 50);
+      const ry = short ? Math.min((H - SHORT_NAV) * 0.4, half * 0.68 + 40) : Math.min(H * 0.36, half * 0.68 + 50);
       const colX = Math.min(W * 0.5 - 150, half + 70);
       const rowGap = Math.min(H * 0.11, 84);
       RING.forEach((_, k) => {
@@ -238,7 +247,7 @@ function FilmStage({ narrow, lite, ready, onFail }: { narrow: boolean; lite: boo
         const out = 1 - smooth(0.82, 0.96, t1);
         const spread = (1 - conv) * (0.88 + 0.12 * inn);
         let dx: number, dy: number;
-        if (narrow) {
+        if (narrow || short) {
           const a = -Math.PI / 2 + (k / RING.length) * Math.PI * 2 + Math.PI / RING.length;
           dx = Math.cos(a) * rx; dy = Math.sin(a) * ry;
         } else {
@@ -255,7 +264,7 @@ function FilmStage({ narrow, lite, ready, onFail }: { narrow: boolean; lite: boo
       });
 
       // 3–7 · features (text only once the product has moved aside, so they never overlap)
-      const clear = narrow ? 1 : smooth(0.6, 0.95, pose.side);
+      const clear = narrow || short ? 1 : smooth(0.6, 0.95, pose.side);
       FEATURE_CHAPTERS.forEach(({ ch, win }) => {
         const o = window01(local(p, ch), win[0], win[1], 0.1) * clear;
         set(`f${ch}`, o, lift(o));
@@ -288,12 +297,14 @@ function FilmStage({ narrow, lite, ready, onFail }: { narrow: boolean; lite: boo
     };
     gsap.ticker.add(update);
     return () => gsap.ticker.remove(update);
-  }, [narrow, lite]);
+  }, [narrow, lite, short]);
 
   const vh = narrow ? 72 : 100;
   const height = `calc(${TOTAL_WEIGHT * vh}svh + 100svh)`;
   const textBox = narrow
     ? 'absolute inset-x-5 bottom-[max(2rem,6svh)] text-center'
+    : short
+    ? 'absolute left-[max(1.25rem,4vw)] top-[calc(50%+1.5rem)] w-[min(24rem,42vw)] -translate-y-1/2 text-left'
     : 'absolute left-[max(2rem,6vw)] top-1/2 w-[min(28rem,34vw)] -translate-y-1/2';
 
   return (
@@ -327,7 +338,7 @@ function FilmStage({ narrow, lite, ready, onFail }: { narrow: boolean; lite: boo
                 }}
                 aria-hidden
               >
-                <FilmScene state={state} narrow={narrow} lite={lite} notes={noteEls} />
+                <FilmScene state={state} narrow={narrow} lite={lite} short={short} notes={noteEls} />
               </Canvas>
             </CanvasBoundary>
           )}
@@ -374,8 +385,8 @@ function FilmStage({ narrow, lite, ready, onFail }: { narrow: boolean; lite: boo
         ))}
 
         {/* 1 · hero */}
-        <div ref={reg('hero')} className="absolute inset-x-0 bottom-[max(2rem,7svh)] text-center" style={{ opacity: 0 }}>
-          <div className="container-gd">
+        <div ref={reg('hero')} className={short ? textBox : 'absolute inset-x-0 bottom-[max(2rem,7svh)] text-center'} style={{ opacity: 0 }}>
+          <div className={short ? '' : 'container-gd'}>
             <h1 className="sr-only">GREYDISP — Technology, thoughtfully displayed.</h1>
             <p className="eyebrow tracking-[0.42em]" aria-hidden>Greydisp</p>
             <p className="mx-auto mt-3 max-w-4xl font-display text-[2rem] font-medium leading-[1.05] tracking-[-0.025em] sm:text-[2.6rem] lg:text-[3.4rem] [@media(max-height:720px)]:text-[2.2rem] [@media(max-height:500px)]:text-[1.5rem]" aria-hidden>
@@ -392,8 +403,8 @@ function FilmStage({ narrow, lite, ready, onFail }: { narrow: boolean; lite: boo
         </div>
 
         {/* 2 · one product, multiple possibilities */}
-        <div ref={reg('ch1')} className={`absolute inset-x-0 text-center ${narrow ? 'bottom-[max(2rem,7svh)]' : 'top-[13svh]'}`} style={{ opacity: 0, visibility: 'hidden' }}>
-          <div className="container-gd">
+        <div ref={reg('ch1')} className={short ? textBox : `absolute inset-x-0 text-center ${narrow ? 'bottom-[max(2rem,7svh)]' : 'top-[13svh]'}`} style={{ opacity: 0, visibility: 'hidden' }}>
+          <div className={short ? '' : 'container-gd'}>
             <p className="eyebrow">One product. Multiple possibilities.</p>
             <h2 className="film-title mx-auto mt-4 max-w-3xl">One beautifully crafted display. Multiple ways to make it yours.</h2>
           </div>
@@ -403,7 +414,7 @@ function FilmStage({ narrow, lite, ready, onFail }: { narrow: boolean; lite: boo
             <span className="grid h-11 w-11 place-items-center rounded-full bg-surface/80 text-charcoal shadow-soft ring-1 ring-stone backdrop-blur">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"><path d={r.icon} /></svg>
             </span>
-            <span className="hidden text-[13px] font-medium text-charcoal/80 sm:inline">{r.label}</span>
+            <span className={`hidden text-[13px] font-medium text-charcoal/80 ${short ? '' : 'sm:inline'}`}>{r.label}</span>
           </div>
         ))}
         <ul className="sr-only">{RING.map((r) => <li key={r.label}>{r.label}</li>)}</ul>
@@ -454,11 +465,11 @@ function FilmStage({ narrow, lite, ready, onFail }: { narrow: boolean; lite: boo
         </div>
 
         {/* 10 · make it yours */}
-        <div ref={reg('ch9')} className="absolute inset-x-0 bottom-[max(2.5rem,9svh)] text-center" style={{ opacity: 0, visibility: 'hidden' }}>
-          <div className="container-gd">
-            <h2 className="h-display">Make it yours.</h2>
-            <p className="lead mx-auto mt-4 max-w-xl">Bring thoughtful technology into your everyday space.</p>
-            <div className="mt-8 flex justify-center">
+        <div ref={reg('ch9')} className={short ? textBox : 'absolute inset-x-0 bottom-[max(2.5rem,9svh)] text-center'} style={{ opacity: 0, visibility: 'hidden' }}>
+          <div className={short ? '' : 'container-gd'}>
+            <h2 className="h-display [@media(max-height:500px)]:text-[1.6rem]">Make it yours.</h2>
+            <p className="lead mx-auto mt-4 max-w-xl [@media(max-height:500px)]:mt-2 [@media(max-height:500px)]:text-sm">Bring thoughtful technology into your everyday space.</p>
+            <div className={`mt-8 flex [@media(max-height:500px)]:mt-4 ${short ? 'justify-start' : 'justify-center'}`}>
               <Link href="/product" className="btn-primary">Explore GREYDISP</Link>
             </div>
           </div>
