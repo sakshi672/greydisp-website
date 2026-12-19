@@ -17,13 +17,17 @@ let woodCache: { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } | null = 
 /** Procedural walnut: long flowing grain along X, soft cathedral figure, pores. */
 export function getWoodTextures() {
   if (woodCache) return woodCache;
-  const W = 2048, H = 1024;
+  const mobile = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+  // drawn in 2048 × 1024 units; phones get a half-size canvas (same look, a quarter of the GPU memory)
+  const W = 2048, H = 1024, S = mobile ? 0.5 : 1;
   const c = document.createElement('canvas');
-  c.width = W; c.height = H;
+  c.width = W * S; c.height = H * S;
   const ctx = c.getContext('2d')!;
+  ctx.scale(S, S);
   const b = document.createElement('canvas');
-  b.width = W; b.height = H;
+  b.width = W * S; b.height = H * S;
   const bctx = b.getContext('2d')!;
+  bctx.scale(S, S);
   const rnd = mulberry32(7);
 
   const g = ctx.createLinearGradient(0, 0, 0, H);
@@ -79,7 +83,7 @@ export function getWoodTextures() {
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.anisotropy = 8;
+  map.anisotropy = mobile ? 4 : 8;
   const bump = new THREE.CanvasTexture(b);
   bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
   woodCache = { map, bump };

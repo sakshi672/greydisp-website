@@ -5,13 +5,12 @@
 /* Palette variables (--c-*) are injected by the root layout from src/lib/palettes.ts. */
 
 html {
-  scroll-behavior: smooth;
+  /* no scroll-behavior: smooth — it fights GSAP ScrollTrigger (jumps / wrong anchor targets) */
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 }
 @media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 

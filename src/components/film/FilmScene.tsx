@@ -125,7 +125,7 @@ export function FilmScene({ state, narrow, notes }: { state: { current: FilmStat
 
   return (
     <>
-      <StudioLights floorY={FLOOR_Y} shadowOpacity={0.3} />
+      <StudioLights floorY={FLOOR_Y} shadowOpacity={0.3} shadows={!narrow} />
       <group ref={device}>
         <DeviceModel screen={screen} standAngleRef={stand} standDamping={false} />
       </group>

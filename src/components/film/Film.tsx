@@ -12,6 +12,9 @@ import { StaticStory } from './StaticStory';
 gsap.registerPlugin(ScrollTrigger);
 
 const INTRO_KEY = 'gd.introSeen';
+/** Deliberate actions that skip the opening. Not touchstart (a tap or a held thumb) and not scroll
+ *  (mobile browsers fire it on their own when the address bar moves). */
+const SKIP_EVENTS = ['wheel', 'keydown', 'touchmove'] as const;
 
 /** Local progress of chapter i (may be <0 or >1 outside it). */
 const local = (p: number, i: number) => (p - CHAPTER_START[i]) / chapterLength(i);
@@ -58,7 +61,8 @@ export function Film() {
     const film = !reduced && webglAvailable();
     setMode(film ? 'film' : 'static');
     if (!film) document.documentElement.removeAttribute('data-intro');
-    const mq = window.matchMedia('(max-width: 767px)');
+    // phones in landscape (short + touch) get the narrow layout too
+    const mq = window.matchMedia('(max-width: 767px), (pointer: coarse) and (max-height: 500px)');
     const on = () => setNarrow(mq.matches);
     on();
     mq.addEventListener('change', on);
@@ -123,10 +127,10 @@ function FilmStage({ narrow, ready, onFail }: { narrow: boolean; ready: boolean;
         tl.kill();
         gsap.to(s, { introMix: 0, duration: 1.1, ease: 'power2.inOut' });
       } else s.introMix = 0;
-      ['wheel', 'touchstart', 'keydown', 'scroll'].forEach((t) => window.removeEventListener(t, skip));
+      SKIP_EVENTS.forEach((t) => window.removeEventListener(t, skip));
     }
     function skip() { finish(true); }
-    ['wheel', 'touchstart', 'keydown', 'scroll'].forEach((t) => window.addEventListener(t, skip, { passive: true }));
+    SKIP_EVENTS.forEach((t) => window.addEventListener(t, skip, { passive: true }));
     return () => { tl.kill(); finish(true); };
   }, [ready, narrow]);
 
@@ -166,8 +170,11 @@ function FilmStage({ narrow, ready, onFail }: { narrow: boolean; ready: boolean;
       if (canvas) {
         canvas.style.opacity = '1';
         const f: string[] = [];
-        if (bright < 0.995) f.push(`brightness(${bright.toFixed(3)})`, `contrast(${(1 + 0.12 * dark).toFixed(3)})`);
-        if (focus > 0.005) f.push(`blur(${(focus * 12).toFixed(2)}px)`);
+        // CSS filters over a WebGL canvas are very slow on mobile GPUs (flicker / blank frames in iOS Safari)
+        if (!narrow) {
+          if (bright < 0.995) f.push(`brightness(${bright.toFixed(3)})`, `contrast(${(1 + 0.12 * dark).toFixed(3)})`);
+          if (focus > 0.005) f.push(`blur(${(focus * 12).toFixed(2)}px)`);
+        }
         canvas.style.filter = f.length ? f.join(' ') : 'none';
       }
       fade('night', dark);
@@ -277,7 +284,7 @@ function FilmStage({ narrow, ready, onFail }: { narrow: boolean; ready: boolean;
     };
     gsap.ticker.add(update);
     return () => gsap.ticker.remove(update);
-  }, []);
+  }, [narrow]);
 
   const vh = narrow ? 72 : 100;
   const height = `calc(${TOTAL_WEIGHT * vh}svh + 100svh)`;
@@ -306,10 +313,14 @@ function FilmStage({ narrow, ready, onFail }: { narrow: boolean; ready: boolean;
             <CanvasBoundary onError={onFail}>
               <Canvas
                 frameloop={active ? 'always' : 'never'}
-                dpr={[1, narrow ? 1.6 : 1.8]}
+                dpr={[1, narrow ? 1.25 : 1.8]}
                 camera={{ fov: narrow ? 34 : 30, position: [0, 0, 46], near: 0.5, far: 500 }}
-                gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
-                onCreated={({ gl }) => gl.setClearColor(0x000000, 0)}
+                gl={{ antialias: !narrow, alpha: true, powerPreference: 'high-performance' }}
+                onCreated={({ gl }) => {
+                  gl.setClearColor(0x000000, 0);
+                  // phones drop the WebGL context under memory pressure: show the static story instead of a blank canvas
+                  gl.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); onFail(); }, { once: true });
+                }}
                 aria-hidden
               >
                 <FilmScene state={state} narrow={narrow} notes={noteEls} />
@@ -318,6 +329,8 @@ function FilmStage({ narrow, ready, onFail }: { narrow: boolean; ready: boolean;
           )}
         </div>
         {/* opening: light sweep, grain, letterbox, title cards */}
+        {/* blend-mode layers over WebGL are skipped on phones (slow / buggy in mobile Safari) */}
+        {!narrow && (
         <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
           <div
             ref={reg('sweep')}
@@ -325,7 +338,8 @@ function FilmStage({ narrow, ready, onFail }: { narrow: boolean; ready: boolean;
             style={{ opacity: 0, mixBlendMode: 'soft-light', background: 'linear-gradient(90deg, transparent 0%, rgba(255,240,220,0.55) 45%, rgba(255,250,240,0.9) 50%, rgba(255,240,220,0.55) 55%, transparent 100%)' }}
           />
         </div>
-        <div ref={reg('grain')} className="pointer-events-none absolute inset-0 mix-blend-overlay" aria-hidden style={{ opacity: 0, visibility: 'hidden', backgroundImage: GRAIN }} />
+        )}
+        {!narrow && <div ref={reg('grain')} className="pointer-events-none absolute inset-0 mix-blend-overlay" aria-hidden style={{ opacity: 0, visibility: 'hidden', backgroundImage: GRAIN }} />}
         <div ref={reg('barTop')} className="pointer-events-none absolute inset-x-0 top-0 h-[11svh] origin-top bg-[#050505]" aria-hidden style={{ transform: 'scaleY(0)' }} />
         <div ref={reg('barBottom')} className="pointer-events-none absolute inset-x-0 bottom-0 h-[11svh] origin-bottom bg-[#050505]" aria-hidden style={{ transform: 'scaleY(0)' }} />
         {['Designed to be seen.', 'Crafted to belong.'].map((t, k) => (

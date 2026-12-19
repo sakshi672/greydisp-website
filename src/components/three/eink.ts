@@ -380,7 +380,7 @@ export class EinkScreen {
     paper(this.ctx);
     this.texture = new THREE.CanvasTexture(this.canvas);
     this.texture.colorSpace = THREE.SRGBColorSpace;
-    this.texture.anisotropy = 8;
+    this.texture.anisotropy = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches ? 4 : 8;
     if (initial) this.setSpec(initial);
     // brand font may arrive after first paint
     document.fonts?.ready.then(() => { if (this.spec.mode === 'brand' && !this.trans) this.dirty = true; });
