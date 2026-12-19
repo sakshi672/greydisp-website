@@ -55,24 +55,28 @@ function webglAvailable() {
 export function Film() {
   const [mode, setMode] = useState<'pending' | 'film' | 'static'>('pending');
   const [narrow, setNarrow] = useState(false);
+  /** Touch devices (phones and tablets, either orientation): lighter rendering. */
+  const [lite, setLite] = useState(false);
 
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const film = !reduced && webglAvailable();
     setMode(film ? 'film' : 'static');
     if (!film) document.documentElement.removeAttribute('data-intro');
-    // phones in landscape (short + touch) get the narrow layout too
-    const mq = window.matchMedia('(max-width: 767px), (pointer: coarse) and (max-height: 500px)');
-    const on = () => setNarrow(mq.matches);
+    const mq = window.matchMedia('(max-width: 767px)');
+    const coarse = window.matchMedia('(pointer: coarse)');
+    const on = () => { setNarrow(mq.matches); setLite(mq.matches || coarse.matches); };
     on();
     mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
+    coarse.addEventListener('change', on);
+    return () => { mq.removeEventListener('change', on); coarse.removeEventListener('change', on); };
   }, []);
 
   if (mode === 'static') return <StaticStory />;
   return (
     <FilmStage
       narrow={narrow}
+      lite={lite}
       ready={mode === 'film'}
       onFail={() => { document.documentElement.removeAttribute('data-intro'); setMode('static'); }}
     />
@@ -82,7 +86,7 @@ export function Film() {
 /** Film grain for the dark opening (tiny tiled SVG noise). */
 const GRAIN = `url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")`;
 
-function FilmStage({ narrow, ready, onFail }: { narrow: boolean; ready: boolean; onFail: () => void }) {
+function FilmStage({ narrow, lite, ready, onFail }: { narrow: boolean; lite: boolean; ready: boolean; onFail: () => void }) {
   const root = useRef<HTMLElement>(null);
   const state = useRef<FilmState>(newFilmState());
   const [active, setActive] = useState(true);
@@ -171,7 +175,7 @@ function FilmStage({ narrow, ready, onFail }: { narrow: boolean; ready: boolean;
         canvas.style.opacity = '1';
         const f: string[] = [];
         // CSS filters over a WebGL canvas are very slow on mobile GPUs (flicker / blank frames in iOS Safari)
-        if (!narrow) {
+        if (!lite) {
           if (bright < 0.995) f.push(`brightness(${bright.toFixed(3)})`, `contrast(${(1 + 0.12 * dark).toFixed(3)})`);
           if (focus > 0.005) f.push(`blur(${(focus * 12).toFixed(2)}px)`);
         }
@@ -284,7 +288,7 @@ function FilmStage({ narrow, ready, onFail }: { narrow: boolean; ready: boolean;
     };
     gsap.ticker.add(update);
     return () => gsap.ticker.remove(update);
-  }, [narrow]);
+  }, [narrow, lite]);
 
   const vh = narrow ? 72 : 100;
   const height = `calc(${TOTAL_WEIGHT * vh}svh + 100svh)`;
@@ -313,9 +317,9 @@ function FilmStage({ narrow, ready, onFail }: { narrow: boolean; ready: boolean;
             <CanvasBoundary onError={onFail}>
               <Canvas
                 frameloop={active ? 'always' : 'never'}
-                dpr={[1, narrow ? 1.25 : 1.8]}
+                dpr={[1, lite ? 1.25 : 1.8]}
                 camera={{ fov: narrow ? 34 : 30, position: [0, 0, 46], near: 0.5, far: 500 }}
-                gl={{ antialias: !narrow, alpha: true, powerPreference: 'high-performance' }}
+                gl={{ antialias: !lite, alpha: true, powerPreference: 'high-performance' }}
                 onCreated={({ gl }) => {
                   gl.setClearColor(0x000000, 0);
                   // phones drop the WebGL context under memory pressure: show the static story instead of a blank canvas
@@ -323,14 +327,14 @@ function FilmStage({ narrow, ready, onFail }: { narrow: boolean; ready: boolean;
                 }}
                 aria-hidden
               >
-                <FilmScene state={state} narrow={narrow} notes={noteEls} />
+                <FilmScene state={state} narrow={narrow} lite={lite} notes={noteEls} />
               </Canvas>
             </CanvasBoundary>
           )}
         </div>
         {/* opening: light sweep, grain, letterbox, title cards */}
         {/* blend-mode layers over WebGL are skipped on phones (slow / buggy in mobile Safari) */}
-        {!narrow && (
+        {!lite && (
         <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
           <div
             ref={reg('sweep')}
@@ -339,7 +343,7 @@ function FilmStage({ narrow, ready, onFail }: { narrow: boolean; ready: boolean;
           />
         </div>
         )}
-        {!narrow && <div ref={reg('grain')} className="pointer-events-none absolute inset-0 mix-blend-overlay" aria-hidden style={{ opacity: 0, visibility: 'hidden', backgroundImage: GRAIN }} />}
+        {!lite && <div ref={reg('grain')} className="pointer-events-none absolute inset-0 mix-blend-overlay" aria-hidden style={{ opacity: 0, visibility: 'hidden', backgroundImage: GRAIN }} />}
         <div ref={reg('barTop')} className="pointer-events-none absolute inset-x-0 top-0 h-[11svh] origin-top bg-[#050505]" aria-hidden style={{ transform: 'scaleY(0)' }} />
         <div ref={reg('barBottom')} className="pointer-events-none absolute inset-x-0 bottom-0 h-[11svh] origin-bottom bg-[#050505]" aria-hidden style={{ transform: 'scaleY(0)' }} />
         {['Designed to be seen.', 'Crafted to belong.'].map((t, k) => (
@@ -353,7 +357,7 @@ function FilmStage({ narrow, ready, onFail }: { narrow: boolean; ready: boolean;
             {t}
           </p>
         ))}
-        <p ref={reg('skip')} className="pointer-events-none absolute bottom-[4svh] right-[max(1.25rem,4vw)] text-[10px] uppercase tracking-[0.3em] text-white/45" style={{ opacity: 0, visibility: 'hidden' }} aria-hidden>
+        <p ref={reg('skip')} className={`pointer-events-none absolute ${narrow ? 'top-[4svh]' : 'bottom-[4svh]'} right-[max(1.25rem,4vw)] text-[10px] uppercase tracking-[0.3em] text-white/45`} style={{ opacity: 0, visibility: 'hidden' }} aria-hidden>
           Scroll to skip
         </p>
 
@@ -374,13 +378,13 @@ function FilmStage({ narrow, ready, onFail }: { narrow: boolean; ready: boolean;
           <div className="container-gd">
             <h1 className="sr-only">GREYDISP — Technology, thoughtfully displayed.</h1>
             <p className="eyebrow tracking-[0.42em]" aria-hidden>Greydisp</p>
-            <p className="mx-auto mt-3 max-w-4xl font-display text-[2rem] font-medium leading-[1.05] tracking-[-0.025em] sm:text-[2.6rem] lg:text-[3.4rem] [@media(max-height:720px)]:text-[2.2rem]" aria-hidden>
+            <p className="mx-auto mt-3 max-w-4xl font-display text-[2rem] font-medium leading-[1.05] tracking-[-0.025em] sm:text-[2.6rem] lg:text-[3.4rem] [@media(max-height:720px)]:text-[2.2rem] [@media(max-height:500px)]:text-[1.5rem]" aria-hidden>
               Technology, thoughtfully displayed.
             </p>
-            <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-charcoal/65 sm:text-base">
+            <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-charcoal/65 sm:text-base [@media(max-height:500px)]:hidden">
               One display. Multiple experiences. A more thoughtful way to stay connected.
             </p>
-            <a href="#features" className="btn-primary mt-6">Discover GREYDISP</a>
+            <a href="#features" className="btn-primary mt-6 [@media(max-height:500px)]:mt-3">Discover GREYDISP</a>
           </div>
         </div>
         <div ref={reg('cue')} className="pointer-events-none absolute bottom-4 left-1/2 hidden h-8 w-px -translate-x-1/2 overflow-hidden sm:block" aria-hidden style={{ opacity: 0 }}>
@@ -439,7 +443,7 @@ function FilmStage({ narrow, ready, onFail }: { narrow: boolean; ready: boolean;
         <div ref={reg('ch8')} className={narrow ? 'absolute inset-x-5 bottom-[max(1.5rem,5svh)] text-center' : 'absolute left-[max(2rem,6vw)] top-1/2 w-[min(26rem,34vw)] -translate-y-1/2'} style={{ opacity: 0, visibility: 'hidden' }}>
           <p className="eyebrow">Design &amp; craftsmanship</p>
           <h2 className="film-title mt-4">Designed to be seen. Crafted to belong.</h2>
-          <ul className={`mt-6 space-y-2 text-sm ${narrow ? 'hidden' : ''}`}>
+          <ul className={`mt-6 space-y-2 text-sm [@media(max-height:500px)]:hidden ${narrow ? 'hidden' : ''}`}>
             {['Natural wooden frame', 'Slim profile, simple controls', 'Integrated rear kickstand', 'Minimalist E-Ink display', 'Understated design'].map((t, k) => (
               <li key={t} ref={reg(`pt${k}`)} data-active="false" className="flex items-center gap-3 text-charcoal/45 transition-colors duration-500 data-[active=true]:text-charcoal">
                 <span className="h-px w-5 bg-current" />

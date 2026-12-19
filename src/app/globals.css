@@ -46,6 +46,11 @@ html[data-intro='playing'] [data-site-header] { opacity: 0; pointer-events: none
     .film-title { font-size: 2.15rem; }
     .film-lead { font-size: 0.975rem; }
   }
+  /* phones in landscape: short screens */
+  @media (max-height: 500px) {
+    .film-title { font-size: 1.35rem; }
+    .film-lead { font-size: 0.85rem; line-height: 1.5; }
+  }
 
   .btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-medium transition duration-300 ease-gentle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut focus-visible:ring-offset-2 focus-visible:ring-offset-paper disabled:cursor-not-allowed disabled:opacity-40; }
   .btn-primary { @apply btn bg-charcoal text-paper hover:bg-charcoal/85; }

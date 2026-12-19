@@ -26,6 +26,13 @@ export const newFilmState = (): FilmState => ({ progress: 0, intro: 1, introMix:
 const STAND_ANGLE = standingPose(20).standAngle;
 const SIDE_X = -DIM.w / 2 - 0.06;
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const smoothstep = (a: number, b: number, x: number) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+
+/** The reference framing every screen must show: a 1.75 : 1 view at a 30° vertical field of view (a laptop). */
+const REF_ASPECT = 1.75;
+const REF_TAN = Math.tan(THREE.MathUtils.degToRad(15));
+/** Screen content changes only once the scroll has stayed in the new chapter this long (no flicker at boundaries). */
+const SCREEN_SETTLE_MS = 160;
 
 /** Detail labels for chapter 9, attached to points on the model so they follow it as it turns. */
 export const NOTES: { text: string; pos: [number, number, number]; from: number; to: number; flip?: boolean }[] = [
@@ -37,11 +44,13 @@ export const NOTES: { text: string; pos: [number, number, number]; from: number;
   { text: 'Integrated folding kickstand', pos: [0, -3.2, -DIM.d / 2 - 1.2], from: 0.73, to: 0.88 },
 ];
 
-export function FilmScene({ state, narrow, notes }: { state: { current: FilmState }; narrow: boolean; notes: { current: (HTMLElement | null)[] } }) {
+export function FilmScene({ state, narrow, lite = false, notes }: { state: { current: FilmState }; narrow: boolean; lite?: boolean; notes: { current: (HTMLElement | null)[] } }) {
   const { camera, size } = useThree();
   const device = useRef<THREE.Group>(null);
   const stand = useRef(0);
   const lastKey = useRef('');
+  const pendingKey = useRef({ key: '', since: 0 });
+  const noteWidths = useRef<number[]>([]);
   const screen = useMemo(() => new EinkScreen({ mode: 'blank' }, { soft: true }), []);
   const v = useMemo(() => ({ look: new THREE.Vector3(), a: new THREE.Vector3(), b: new THREE.Vector3() }), []);
 
@@ -69,10 +78,20 @@ export function FilmScene({ state, narrow, notes }: { state: { current: FilmStat
     // on narrow screens it sits higher (text below) and the camera pulls back so it still fits.
     // The sideways offset is a fixed share of the visible width, so the product lands in the same
     // place (centre ≈ 69% across) on every laptop and desktop shape and never reaches the text.
+    //
+    // Every screen shows at least what a laptop shows (the reference frame), in portrait and landscape,
+    // so the opening and the close-ups are never cropped. On portrait phones only the wide shots may trim
+    // the empty sides of that frame (down to 70% of its width) so the product doesn't become tiny.
+    const cam = camera as THREE.PerspectiveCamera;
     const aspect = size.width / Math.max(1, size.height);
-    const fit = narrow ? Math.max(1, 0.84 / aspect) : Math.max(1, 1.75 / aspect);
-    const d = pose.dist * fit;
-    const halfW = d * Math.tan(THREE.MathUtils.degToRad((camera as THREE.PerspectiveCamera).fov / 2)) * aspect;
+    const tanHalf = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
+    const refH = pose.dist * REF_TAN, refW = refH * REF_ASPECT;
+    const k = narrow ? 1 - 0.3 * smoothstep(25, 40, pose.dist) : 1;
+    const d = Math.max(refH / tanHalf, (refW * k) / (tanHalf * aspect));
+    const halfW = d * tanHalf * aspect;
+    // depth range follows the camera distance (keeps depth precision high on phones: no screen flicker)
+    const near = Math.max(0.5, d * 0.08);
+    if (Math.abs(cam.near - near) > near * 0.02) { cam.near = near; cam.updateProjectionMatrix(); }
     const ox = narrow ? 0 : -0.38 * halfW * pose.side;
     const oy = narrow ? -3 - 1.6 * pose.side : 0;
     v.look.set(pose.lx + ox, pose.ly + oy, pose.lz);
@@ -102,8 +121,12 @@ export function FilmScene({ state, narrow, notes }: { state: { current: FilmStat
     const spec = s.introMix > 0.5 ? { mode: s.intro < INTRO_SCREEN_ON ? ('blank' as const) : ('brand' as const) } : screenAt(s.progress);
     const key = screenKey(spec);
     if (key !== lastKey.current) {
-      lastKey.current = key;
-      screen.setSpec(spec);
+      const now = performance.now();
+      if (pendingKey.current.key !== key) pendingKey.current = { key, since: now };
+      if (s.introMix > 0.5 || !lastKey.current || now - pendingKey.current.since > SCREEN_SETTLE_MS) {
+        lastKey.current = key;
+        screen.setSpec(spec);
+      }
     }
     screen.tick();
 
@@ -117,7 +140,12 @@ export function FilmScene({ state, narrow, notes }: { state: { current: FilmStat
       el.style.visibility = o > 0.01 ? 'visible' : 'hidden';
       if (o > 0.01) {
         v.a.set(...n.pos).applyMatrix4(device.current.matrixWorld).project(camera);
-        const x = ((v.a.x + 1) / 2) * size.width, y = ((1 - v.a.y) / 2) * size.height;
+        let x = ((v.a.x + 1) / 2) * size.width, y = ((1 - v.a.y) / 2) * size.height;
+        // keep the whole label on screen (on phones the model's edges come close to the screen edges)
+        const w = noteWidths.current[k] || (noteWidths.current[k] = el.offsetWidth);
+        const pad = 10;
+        x = n.flip ? Math.min(Math.max(x, w + pad), size.width - pad) : Math.min(Math.max(x, pad), size.width - w - pad);
+        y = Math.min(Math.max(y, 72), size.height - 24);
         el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(${n.flip ? '-100%' : '0'}, -50%)`;
       }
     });
@@ -125,7 +153,7 @@ export function FilmScene({ state, narrow, notes }: { state: { current: FilmStat
 
   return (
     <>
-      <StudioLights floorY={FLOOR_Y} shadowOpacity={0.3} shadows={!narrow} />
+      <StudioLights floorY={FLOOR_Y} shadowOpacity={0.3} shadows={!lite} />
       <group ref={device}>
         <DeviceModel screen={screen} standAngleRef={stand} standDamping={false} />
       </group>

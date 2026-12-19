@@ -166,7 +166,8 @@ export const DeviceModel = forwardRef<THREE.Group, DeviceModelProps>(function De
   const batteryRef = useRef<THREE.Group>(null);
   const plateRef = useRef<THREE.Group>(null);
   const screenMat = useMemo(
-    () => new THREE.MeshStandardMaterial({ map: screen?.texture ?? null, roughness: 0.94, metalness: 0, color: '#ffffff' }),
+    // polygon offset: the screen always draws over the panel behind it (no depth flicker on phone GPUs)
+    () => new THREE.MeshStandardMaterial({ map: screen?.texture ?? null, roughness: 0.94, metalness: 0, color: '#ffffff', polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }),
     [screen],
   );
 
@@ -215,7 +216,7 @@ export const DeviceModel = forwardRef<THREE.Group, DeviceModelProps>(function De
       {/* 2. E-Ink display panel (paper-like matte front, recessed 3 mm behind the frame) */}
       <group ref={displayRef} position={[0, DIM.screenCY, z0.display]}>
         <mesh geometry={g.display} material={m.displayEdge} castShadow={castShadow} />
-        <mesh position={[0, 0, DIM.displayT / 2 + 0.001]} material={screenMat} name="eink-screen">
+        <mesh position={[0, 0, DIM.displayT / 2 + 0.006]} material={screenMat} name="eink-screen">
           <planeGeometry args={[DIM.screenW, DIM.screenH]} />
         </mesh>
       </group>
